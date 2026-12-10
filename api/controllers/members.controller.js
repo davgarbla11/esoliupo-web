@@ -25,7 +25,12 @@ export async function listPublicMembers(req, res) {
   const boardUserIds = new Set(positions.map((p) => p.user.id))
 
   const otherUsers = await prisma.user.findMany({
-    where: { active: true, id: { notIn: [...boardUserIds] } },
+    where: {
+      active: true,
+      showInMembersList: true,
+      legalVersion: { not: null },
+      id: { notIn: [...boardUserIds] },
+    },
   })
 
   const collaborators = otherUsers

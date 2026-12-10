@@ -2,6 +2,8 @@ import crypto from 'crypto'
 import fs from 'fs/promises'
 import sharp from 'sharp'
 import { renderEventPublishedEmail } from '../lib/emailTemplates.js'
+import { normalizeForm } from '../lib/eventForm.js'
+import { lockEvent, TRANSACTION_OPTIONS, toRegistrationSummary } from '../lib/events.js'
 import { sendMail } from '../lib/mailer.js'
 import prisma from '../lib/prisma.js'
 import {
@@ -10,6 +12,8 @@ import {
   eventCoverPath,
   eventCoverUrl,
 } from '../lib/storage.js'
+
+const EVENT_INCLUDE = { form: true, _count: { select: { registrations: true } } }
 
 function toPublicEvent(event) {
   return {
@@ -24,6 +28,23 @@ function toPublicEvent(event) {
     notifiedAt: event.notifiedAt,
     createdAt: event.createdAt,
     updatedAt: event.updatedAt,
+    registration: toRegistrationSummary(event),
+  }
+}
+
+function toManagedEvent(event) {
+  return {
+    ...toPublicEvent(event),
+    formLocked: Boolean(event.firstPublishedAt),
+    registrationCount: event._count.registrations,
+    form: event.form
+      ? {
+          enabled: event.form.enabled,
+          membersOnly: event.form.membersOnly,
+          capacity: event.form.capacity,
+          fields: event.form.fields,
+        }
+      : null,
   }
 }
 
@@ -70,6 +91,7 @@ function validateEventFields(body) {
 export async function listPublicEvents(req, res) {
   const events = await prisma.event.findMany({
     where: { published: true },
+    include: EVENT_INCLUDE,
     orderBy: { date: 'desc' },
   })
   res.json({ events: events.map(toPublicEvent) })
@@ -77,20 +99,21 @@ export async function listPublicEvents(req, res) {
 
 export async function listEvents(req, res) {
   const events = await prisma.event.findMany({
+    include: EVENT_INCLUDE,
     orderBy: { date: 'desc' },
   })
-  res.json({ events: events.map(toPublicEvent) })
+  res.json({ events: events.map(toManagedEvent) })
 }
 
 export async function getEvent(req, res) {
   const { id } = req.params
 
-  const event = await prisma.event.findUnique({ where: { id } })
+  const event = await prisma.event.findUnique({ where: { id }, include: EVENT_INCLUDE })
   if (!event) {
     return res.status(404).json({ error: 'Evento no encontrado.' })
   }
 
-  res.json({ event: toPublicEvent(event) })
+  res.json({ event: toManagedEvent(event) })
 }
 
 export async function createEvent(req, res) {
@@ -99,7 +122,12 @@ export async function createEvent(req, res) {
     return res.status(400).json({ error })
   }
 
-  const { title, description, place, date, content } = req.body
+  const { title, description, place, date, content, form } = req.body
+
+  const normalized = form === undefined ? null : normalizeForm(form)
+  if (normalized?.error) {
+    return res.status(400).json({ error: normalized.error })
+  }
 
   const event = await prisma.event.create({
     data: {
@@ -108,20 +136,29 @@ export async function createEvent(req, res) {
       place: place.trim(),
       date: new Date(date),
       content: content ?? '',
+      ...(normalized?.value.enabled && { form: { create: normalized.value } }),
     },
+    include: EVENT_INCLUDE,
   })
 
-  res.status(201).json({ event: toPublicEvent(event) })
+  res.status(201).json({ event: toManagedEvent(event) })
+}
+
+async function saveEventForm(tx, eventId, form) {
+  if (!form.enabled) {
+    await tx.eventForm.updateMany({ where: { eventId }, data: { enabled: false } })
+    return
+  }
+  await tx.eventForm.upsert({
+    where: { eventId },
+    create: { eventId, ...form },
+    update: form,
+  })
 }
 
 export async function updateEvent(req, res) {
   const { id } = req.params
-  const { title, description, place, date, content, published } = req.body
-
-  const existing = await prisma.event.findUnique({ where: { id } })
-  if (!existing) {
-    return res.status(404).json({ error: 'Evento no encontrado.' })
-  }
+  const { title, description, place, date, content, published, form } = req.body
 
   const data = {}
   if (title !== undefined) data.title = title.trim()
@@ -141,16 +178,51 @@ export async function updateEvent(req, res) {
     data.published = published
   }
 
-  const event = await prisma.event.update({ where: { id }, data })
+  const normalized = form === undefined ? null : normalizeForm(form)
+  if (normalized?.error) {
+    return res.status(400).json({ error: normalized.error })
+  }
+
+  const { event, previousContent, status, error } = await prisma.$transaction(async (tx) => {
+    await lockEvent(tx, id)
+
+    const existing = await tx.event.findUnique({ where: { id } })
+    if (!existing) {
+      return { status: 404, error: 'Evento no encontrado.' }
+    }
+
+    if (normalized) {
+      if (existing.firstPublishedAt) {
+        return {
+          status: 409,
+          error: 'El evento ya se ha publicado y su formulario no se puede modificar.',
+        }
+      }
+      await saveEventForm(tx, id, normalized.value)
+    }
+
+    if (published && !existing.firstPublishedAt) {
+      data.firstPublishedAt = new Date()
+    }
+
+    return {
+      previousContent: existing.content,
+      event: await tx.event.update({ where: { id }, data, include: EVENT_INCLUDE }),
+    }
+  }, TRANSACTION_OPTIONS)
+
+  if (error) {
+    return res.status(status).json({ error })
+  }
 
   if (content !== undefined) {
-    const oldImages = extractContentImageFilenames(existing.content)
+    const oldImages = extractContentImageFilenames(previousContent)
     const newImages = extractContentImageFilenames(content)
     const removed = [...oldImages].filter((filename) => !newImages.has(filename))
     await deleteContentImages(removed)
   }
 
-  res.json({ event: toPublicEvent(event) })
+  res.json({ event: toManagedEvent(event) })
 }
 
 export async function notifyEventPublished(req, res) {
@@ -199,7 +271,18 @@ export async function deleteEvent(req, res) {
     return res.status(404).json({ error: 'Evento no encontrado.' })
   }
 
-  await prisma.event.delete({ where: { id } })
+  const deleted = await prisma.$transaction(async (tx) => {
+    await lockEvent(tx, id)
+    const registrations = await tx.eventRegistration.count({ where: { eventId: id } })
+    if (registrations > 0) return false
+    await tx.event.deleteMany({ where: { id } })
+    return true
+  }, TRANSACTION_OPTIONS)
+  if (!deleted) {
+    return res.status(409).json({
+      error: 'Este evento tiene personas inscritas. Exporta y elimina sus inscripciones antes de borrarlo, u ocúltalo.',
+    })
+  }
 
   if (existing.coverImageUrl) {
     await deleteCoverImage(id)
@@ -231,9 +314,10 @@ export async function uploadEventCover(req, res) {
   const event = await prisma.event.update({
     where: { id },
     data: { coverImageUrl: eventCoverUrl(req, id) },
+    include: EVENT_INCLUDE,
   })
 
-  res.json({ event: toPublicEvent(event) })
+  res.json({ event: toManagedEvent(event) })
 }
 
 export async function uploadEventContentImage(req, res) {

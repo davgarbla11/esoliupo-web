@@ -27,11 +27,12 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "multer": "^2.4.0",
-    "sharp": "^0.35.4"
+    "prisma": "^6.19.3",
+    "sharp": "^0.35.4",
+    "write-excel-file": "^4.1.10"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14",
-    "prisma": "^6.19.3"
+    "nodemon": "^3.1.14"
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,

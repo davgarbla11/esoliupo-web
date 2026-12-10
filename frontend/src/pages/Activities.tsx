@@ -1,15 +1,51 @@
 import { motion } from 'framer-motion'
-import { CalendarDays, Loader2, MapPin } from 'lucide-react'
+import { ArrowRight, CalendarDays, Loader2, MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import CapacityBar from '../components/CapacityBar'
 import EventContent from '../components/EventContent'
 import api from '../lib/api'
-import type { EsoliupoEvent } from '../types/event'
+import type { EsoliupoEvent, RegistrationSummary } from '../types/event'
 
 const DATE_LABEL = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
 })
+
+const REFRESH_INTERVAL = 20000
+
+function RegistrationPanel({
+  eventId,
+  registration,
+}: {
+  eventId: string
+  registration: RegistrationSummary
+}) {
+  return (
+    <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5">
+      <CapacityBar registered={registration.registered} capacity={registration.capacity} />
+      <p className="mt-3 text-sm text-white/50">
+        {registration.membersOnly ? 'Solo para socios' : 'Abierto a todo el mundo'}
+      </p>
+      <div className="mt-5">
+        {registration.status === 'open' ? (
+          <Link
+            to={`/actividades/${eventId}/inscripcion`}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-gold-400 px-5 py-3 text-sm font-semibold text-neutral-900 transition-transform hover:scale-[1.02]"
+          >
+            Inscribirse
+            <ArrowRight size={16} />
+          </Link>
+        ) : (
+          <span className="block rounded-full border border-white/10 px-4 py-3 text-center text-sm text-white/60">
+            {registration.status === 'full' ? 'Aforo completo' : 'Inscripción cerrada'}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
 
 function Activities() {
   const [events, setEvents] = useState<EsoliupoEvent[]>([])
@@ -27,6 +63,18 @@ function Activities() {
         setLoading(false)
       }
     })()
+
+    const interval = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const res = await api.get<{ events: EsoliupoEvent[] }>('/events/public')
+        setEvents(res.data.events)
+        setLoadError('')
+      } catch {
+        return
+      }
+    }, REFRESH_INTERVAL)
+    return () => clearInterval(interval)
   }, [])
 
   return (
@@ -96,6 +144,10 @@ function Activities() {
             <p className="mt-3 text-white/60">{event.description}</p>
 
             {event.content && <EventContent html={event.content} className="mt-6" />}
+
+            {event.registration && (
+              <RegistrationPanel eventId={event.id} registration={event.registration} />
+            )}
           </motion.article>
         ))}
       </div>

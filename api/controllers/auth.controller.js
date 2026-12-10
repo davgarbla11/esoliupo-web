@@ -2,27 +2,17 @@ import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
 import { renderPasswordResetLinkEmail } from '../lib/emailTemplates.js'
 import { verifyGoogleToken } from '../lib/googleAuth.js'
+import { LEGAL_VERSION, PRIVACY_REQUIRED_ERROR, hasAcceptedPrivacy } from '../lib/legal.js'
 import { sendMail } from '../lib/mailer.js'
 import prisma from '../lib/prisma.js'
-import { signAuthToken } from '../lib/jwt.js'
+import { clearSession, findSessionUser, REVOKE_SESSIONS, startSession } from '../lib/session.js'
 
-const COOKIE_NAME = 'token'
-const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SITE_URL = process.env.SITE_URL ?? 'https://esoliupo.org'
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex')
-}
-
-function cookieOptions() {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: COOKIE_MAX_AGE,
-  }
 }
 
 function toPublicUser(user) {
@@ -33,8 +23,12 @@ function toPublicUser(user) {
     role: user.role,
     photoUrl: user.photoUrl,
     studies: user.studies,
+    linkedinUrl: user.linkedinUrl,
+    githubUrl: user.githubUrl,
     notifyEvents: user.notifyEvents,
+    showInMembersList: user.showInMembersList,
     mustChangePassword: user.mustChangePassword,
+    legalAccepted: user.legalVersion === LEGAL_VERSION,
   }
 }
 
@@ -58,8 +52,7 @@ export async function login(req, res) {
     return res.status(403).json({ error: 'Tu cuenta ha sido dada de baja. Contacta con la asociación.' })
   }
 
-  const token = signAuthToken({ sub: user.id, role: user.role })
-  res.cookie(COOKIE_NAME, token, cookieOptions())
+  startSession(res, user)
   res.json({ user: toPublicUser(user) })
 }
 
@@ -107,20 +100,23 @@ export async function googleLogin(req, res) {
     return res.status(403).json({ error: 'Tu cuenta ha sido dada de baja. Contacta con la asociación.' })
   }
 
-  const token = signAuthToken({ sub: user.id, role: user.role })
-  res.cookie(COOKIE_NAME, token, cookieOptions())
+  startSession(res, user)
   res.json({ user: toPublicUser(user) })
 }
 
 export async function logout(req, res) {
-  res.clearCookie(COOKIE_NAME, cookieOptions())
+  const user = await findSessionUser(req)
+  if (user) {
+    await prisma.user.update({ where: { id: user.id }, data: REVOKE_SESSIONS })
+  }
+  clearSession(res)
   res.status(204).end()
 }
 
 export async function changePassword(req, res) {
-  const { newPassword } = req.body
+  const { currentPassword, newPassword } = req.body ?? {}
 
-  if (!newPassword) {
+  if (typeof newPassword !== 'string' || !newPassword) {
     return res.status(400).json({ error: 'Introduce la nueva contraseña.' })
   }
   if (newPassword.length < 8) {
@@ -132,13 +128,39 @@ export async function changePassword(req, res) {
     return res.status(404).json({ error: 'Usuario no encontrado.' })
   }
 
+  if (!user.mustChangePassword) {
+    const matches =
+      typeof currentPassword === 'string' &&
+      (await bcrypt.compare(currentPassword, user.passwordHash))
+    if (!matches) {
+      return res.status(400).json({ error: 'La contraseña actual no es correcta.' })
+    }
+  }
+
   const passwordHash = await bcrypt.hash(newPassword, 10)
   const updated = await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash, mustChangePassword: false },
+    data: { passwordHash, mustChangePassword: false, ...REVOKE_SESSIONS },
   })
 
+  startSession(res, updated)
   res.json({ user: toPublicUser(updated) })
+}
+
+export async function acceptLegal(req, res) {
+  if (!hasAcceptedPrivacy(req.body)) {
+    return res.status(400).json({ error: PRIVACY_REQUIRED_ERROR })
+  }
+  const { showInMembersList } = req.body
+  if (showInMembersList !== undefined && typeof showInMembersList !== 'boolean') {
+    return res.status(400).json({ error: 'Preferencia inválida.' })
+  }
+
+  const user = await prisma.user.update({
+    where: { id: req.user.sub },
+    data: { legalVersion: LEGAL_VERSION, legalAcceptedAt: new Date(), showInMembersList },
+  })
+  res.json({ user: toPublicUser(user) })
 }
 
 export async function forgotPassword(req, res) {
@@ -206,7 +228,7 @@ export async function resetPasswordWithToken(req, res) {
   const passwordHash = await bcrypt.hash(newPassword, 10)
   await prisma.user.update({
     where: { id: resetToken.userId },
-    data: { passwordHash, mustChangePassword: false },
+    data: { passwordHash, mustChangePassword: false, ...REVOKE_SESSIONS },
   })
   await prisma.passwordResetToken.deleteMany({
     where: { userId: resetToken.userId, id: { not: resetToken.id } },

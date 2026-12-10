@@ -1,6 +1,5 @@
-import prisma from '../lib/prisma.js'
 import { hasPermission, isAtLeast } from '../lib/rbac.js'
-import { verifyAuthToken } from '../lib/jwt.js'
+import { findSessionUser } from '../lib/session.js'
 
 const ALLOWED_DURING_FORCED_PASSWORD_CHANGE = new Set([
   '/api/auth/me',
@@ -9,22 +8,12 @@ const ALLOWED_DURING_FORCED_PASSWORD_CHANGE = new Set([
 ])
 
 export async function requireAuth(req, res, next) {
-  const token = req.cookies?.token
-
-  if (!token) {
+  if (!req.cookies?.token) {
     return res.status(401).json({ error: 'No autenticado.' })
   }
 
-  let payload
-  try {
-    payload = verifyAuthToken(token)
-  } catch {
-    return res.status(401).json({ error: 'Sesión inválida o caducada.' })
-  }
-
-  const user = await prisma.user.findUnique({ where: { id: payload.sub } })
-
-  if (!user || !user.active) {
+  const user = await findSessionUser(req)
+  if (!user) {
     return res.status(401).json({ error: 'Sesión inválida o caducada.' })
   }
 
@@ -39,6 +28,14 @@ export async function requireAuth(req, res, next) {
   }
 
   req.user = { sub: user.id, role: user.role, email: user.email }
+  next()
+}
+
+export async function optionalAuth(req, res, next) {
+  const user = await findSessionUser(req)
+  if (user && !user.mustChangePassword) {
+    req.user = { sub: user.id, role: user.role, email: user.email }
+  }
   next()
 }
 

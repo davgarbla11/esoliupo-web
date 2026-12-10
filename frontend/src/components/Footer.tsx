@@ -1,4 +1,5 @@
 import { Mail } from 'lucide-react'
+import { LegalLinks } from './LegalPage'
 
 function InstagramIcon({ size = 18 }: { size?: number }) {
   return (
@@ -23,11 +24,12 @@ function InstagramIcon({ size = 18 }: { size?: number }) {
 function Footer() {
   return (
     <footer className="relative border-t border-white/10 bg-transparent text-white/50">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm sm:flex-row">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-sm lg:flex-row">
         <p>
           © {new Date().getFullYear()} ESOLIUPO · Universidad Pablo de
           Olavide
         </p>
+        <LegalLinks />
         <div className="flex items-center gap-4">
           <a
             href="mailto:info@esoliupo.org"

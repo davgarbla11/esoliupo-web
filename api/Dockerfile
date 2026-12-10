@@ -1,9 +1,13 @@
 FROM node:22-alpine
 
+RUN apk add --no-cache openssl su-exec
+
 WORKDIR /app
 
+ENV NODE_ENV=production
+
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --omit=dev
 
 COPY prisma ./prisma
 RUN npx prisma generate

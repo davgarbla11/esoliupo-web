@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+  acceptLegal,
   changePassword,
   forgotPassword,
   googleLogin,
@@ -18,6 +19,7 @@ router.post('/login', authRateLimit, login)
 router.post('/google', authRateLimit, googleLogin)
 router.post('/logout', logout)
 router.get('/me', requireAuth, me)
+router.post('/accept-legal', requireAuth, requireSameOrigin, acceptLegal)
 router.post('/change-password', requireAuth, authRateLimit, changePassword)
 router.post('/forgot-password', requireSameOrigin, authRateLimit, forgotPassword)
 router.post('/reset-password', requireSameOrigin, authRateLimit, resetPasswordWithToken)

@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Users,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,7 +18,7 @@ import PublishNotifyDialog from '../../components/dashboard/PublishNotifyDialog'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../lib/api'
 import { isAtLeast } from '../../lib/rbac'
-import type { EsoliupoEvent } from '../../types/event'
+import type { ManagedEvent } from '../../types/event'
 
 const DATE_LABEL = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -31,13 +32,14 @@ function EventsManagement() {
   const { user } = useAuth()
   const canManage = isAtLeast(user?.role, 'JUNTA_DIRECTIVA')
 
-  const [events, setEvents] = useState<EsoliupoEvent[]>([])
+  const [events, setEvents] = useState<ManagedEvent[]>([])
   const [loading, setLoading] = useState(canManage)
   const [loadError, setLoadError] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [togglingId, setTogglingId] = useState<string | null>(null)
-  const [publishTarget, setPublishTarget] = useState<EsoliupoEvent | null>(null)
+  const [publishTarget, setPublishTarget] = useState<ManagedEvent | null>(null)
 
   useEffect(() => {
     if (!canManage) return
@@ -48,7 +50,7 @@ function EventsManagement() {
     setLoading(true)
     setLoadError('')
     try {
-      const res = await api.get<{ events: EsoliupoEvent[] }>('/events')
+      const res = await api.get<{ events: ManagedEvent[] }>('/events')
       setEvents(res.data.events)
     } catch (err) {
       const message = isAxiosError<{ error?: string }>(err)
@@ -60,7 +62,7 @@ function EventsManagement() {
     }
   }
 
-  async function handleTogglePublished(event: EsoliupoEvent) {
+  async function handleTogglePublished(event: ManagedEvent) {
     if (!event.published) {
       setPublishTarget(event)
       return
@@ -68,7 +70,7 @@ function EventsManagement() {
 
     setTogglingId(event.id)
     try {
-      const res = await api.patch<{ event: EsoliupoEvent }>(`/events/${event.id}`, {
+      const res = await api.patch<{ event: ManagedEvent }>(`/events/${event.id}`, {
         published: false,
       })
       setEvents((prev) => prev.map((e) => (e.id === event.id ? res.data.event : e)))
@@ -79,14 +81,14 @@ function EventsManagement() {
     }
   }
 
-  async function handlePublish(event: EsoliupoEvent) {
-    const res = await api.patch<{ event: EsoliupoEvent }>(`/events/${event.id}`, {
+  async function handlePublish(event: ManagedEvent) {
+    const res = await api.patch<{ event: ManagedEvent }>(`/events/${event.id}`, {
       published: true,
     })
     setEvents((prev) => prev.map((e) => (e.id === event.id ? res.data.event : e)))
   }
 
-  async function handlePublishAndNotify(event: EsoliupoEvent) {
+  async function handlePublishAndNotify(event: ManagedEvent) {
     await handlePublish(event)
     await api.post(`/events/${event.id}/notify`)
     setEvents((prev) =>
@@ -96,11 +98,16 @@ function EventsManagement() {
 
   async function handleDelete(id: string) {
     setDeleting(true)
+    setDeleteError('')
     try {
       await api.delete(`/events/${id}`)
       setEvents((prev) => prev.filter((e) => e.id !== id))
       setConfirmDeleteId(null)
-    } catch {
+    } catch (err) {
+      const message = isAxiosError<{ error?: string }>(err)
+        ? err.response?.data.error
+        : undefined
+      setDeleteError(message ?? 'No se ha podido eliminar el evento.')
       setConfirmDeleteId(null)
     } finally {
       setDeleting(false)
@@ -170,6 +177,13 @@ function EventsManagement() {
         </div>
       )}
 
+      {deleteError && (
+        <p role="alert" className="mt-6 flex items-center gap-2 text-sm text-red-400">
+          <CircleAlert size={14} className="shrink-0" />
+          {deleteError}
+        </p>
+      )}
+
       {!loading && !loadError && (
         <motion.div
           initial={{ opacity: 0, y: 16 }}
@@ -184,6 +198,7 @@ function EventsManagement() {
                 <th className="px-5 py-3 font-medium">Lugar</th>
                 <th className="px-5 py-3 font-medium">Fecha</th>
                 <th className="px-5 py-3 font-medium">Estado</th>
+                <th className="px-5 py-3 font-medium">Inscritos</th>
                 <th className="px-5 py-3 font-medium" />
               </tr>
             </thead>
@@ -205,6 +220,11 @@ function EventsManagement() {
                     >
                       {event.published ? 'Publicado' : 'Borrador'}
                     </span>
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-4 text-white/60">
+                    {event.registration
+                      ? `${event.registration.registered} / ${event.registration.capacity}`
+                      : '—'}
                   </td>
                   <td className="px-5 py-4">
                     {confirmDeleteId === event.id ? (
@@ -255,6 +275,16 @@ function EventsManagement() {
                             <Eye size={16} />
                           )}
                         </button>
+                        {event.registration && (
+                          <Link
+                            to={`/dashboard/eventos/${event.id}/inscritos`}
+                            className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
+                            aria-label={`Ver inscritos de ${event.title}`}
+                            title="Ver inscritos"
+                          >
+                            <Users size={16} />
+                          </Link>
+                        )}
                         <Link
                           to={`/dashboard/eventos/${event.id}`}
                           className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
@@ -278,7 +308,7 @@ function EventsManagement() {
 
               {events.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-white/40">
+                  <td colSpan={6} className="px-5 py-8 text-center text-white/40">
                     No hay eventos todavía.
                   </td>
                 </tr>
@@ -292,6 +322,13 @@ function EventsManagement() {
         <PublishNotifyDialog
           title={publishTarget.title}
           notifiedAt={publishTarget.notifiedAt}
+          warning={
+            publishTarget.formLocked
+              ? undefined
+              : publishTarget.form?.enabled
+                ? 'Una vez publicado, el formulario de inscripción no se podrá modificar.'
+                : 'Este evento no tiene formulario de inscripción. Una vez publicado, no podrás añadirlo.'
+          }
           onClose={() => setPublishTarget(null)}
           onPublishOnly={() => handlePublish(publishTarget)}
           onPublishAndNotify={() => handlePublishAndNotify(publishTarget)}
