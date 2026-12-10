@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios'
 import { motion } from 'framer-motion'
 import { CheckCircle2, CircleAlert, Loader2, Send } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import PrivacyNotice from '../components/PrivacyNotice'
 import api from '../lib/api'
 
 function JoinRequest() {
@@ -12,6 +13,7 @@ function JoinRequest() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [privacyAccepted, setPrivacyAccepted] = useState(false)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -29,6 +31,7 @@ function JoinRequest() {
         email: email.trim(),
         motivation: motivation.trim(),
         isUpoStudent: isUpoStudent === 'si',
+        privacyAccepted,
       })
       setSubmitted(true)
     } catch (err) {
@@ -125,6 +128,14 @@ function JoinRequest() {
               className="w-full rounded-lg border border-white/10 bg-black/30 px-4 py-2.5 text-white placeholder:text-white/30 focus:border-gold-400 focus:outline-none"
             />
           </div>
+
+          <PrivacyNotice
+            purpose="valorar tu solicitud de ingreso y contestarte."
+            basis="medidas previas a la relación asociativa, a petición tuya."
+            anchor="solicitudes"
+            checked={privacyAccepted}
+            onChange={setPrivacyAccepted}
+          />
 
           {error && (
             <p className="flex items-center gap-2 text-sm text-red-400">

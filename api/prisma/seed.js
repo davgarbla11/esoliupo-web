@@ -2,6 +2,7 @@ import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'
+import { REVOKE_SESSIONS } from '../lib/session.js'
 
 if (process.env.NODE_ENV === 'production' && !process.env.SEED_ADMIN_PASSWORD) {
   console.error('SEED_ADMIN_PASSWORD es obligatorio en producción — no se usará una contraseña por defecto.')
@@ -16,7 +17,7 @@ const passwordHash = await bcrypt.hash(password, 10)
 
 const admin = await prisma.user.upsert({
   where: { email },
-  update: { role: ROLES.ADMINISTRADOR, passwordHash, active: true },
+  update: { role: ROLES.ADMINISTRADOR, passwordHash, active: true, ...REVOKE_SESSIONS },
   create: { email, passwordHash, name, role: ROLES.ADMINISTRADOR },
 })
 

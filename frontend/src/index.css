@@ -13,8 +13,8 @@
   --color-gold-900: #412900;
   --color-gold-950: #211300;
 
-  --font-sans: 'Google Sans Flex', ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Jost', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Google Sans Flex Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Jost Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 h1,
@@ -140,4 +140,43 @@ button:disabled {
 .event-content img {
   border-radius: 0.75rem;
   max-width: 100%;
+}
+
+.legal-content > section + section {
+  margin-top: 2.5rem;
+}
+
+.legal-content section > * + * {
+  margin-top: 1em;
+}
+
+.legal-content strong {
+  color: white;
+}
+
+.legal-content li + li {
+  margin-top: 0.4em;
+}
+
+.legal-content h3 + ul {
+  margin-top: 0.75em;
+}
+
+.legal-content table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.legal-content th,
+.legal-content td {
+  border: 1px solid rgb(255 255 255 / 0.1);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.legal-content th {
+  color: white;
 }

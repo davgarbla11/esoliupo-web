@@ -2,19 +2,52 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Jost:ital,wght@0,100..900;1,100..900&display=swap"
-      rel="stylesheet"
+    <title>ESOLIUPO · Asociación de Software Libre de la UPO</title>
+    <meta
+      name="description"
+      content="Asociación de estudiantes de Ingeniería Informática de la Universidad Pablo de Olavide (Sevilla). Talleres, hackathons, software libre y comunidad."
     />
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <title>ESOLIUPO</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ESOLIUPO" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:title" content="ESOLIUPO · Asociación de Software Libre de la UPO" />
+    <meta
+      property="og:description"
+      content="Talleres, hackathons, software libre y comunidad en la Universidad Pablo de Olavide."
+    />
+    <meta property="og:image" content="https://esoliupo.org/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "ESOLIUPO",
+        "legalName": "Asociación de estudiantes de software libre UPO",
+        "taxID": "G10744639",
+        "alternateName": "Asociación de Software Libre de la UPO",
+        "url": "https://esoliupo.org/",
+        "logo": "https://esoliupo.org/apple-touch-icon.png",
+        "email": "info@esoliupo.org",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Av. Rectora Rosario Valpuesta Fernández, 1",
+          "postalCode": "41089",
+          "addressLocality": "Dos Hermanas",
+          "addressRegion": "Sevilla",
+          "addressCountry": "ES"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Esta web necesita JavaScript para funcionar.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

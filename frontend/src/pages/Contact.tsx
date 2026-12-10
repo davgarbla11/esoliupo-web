@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, CheckCircle2, CircleAlert, Loader2, Send } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
+import PrivacyNotice from '../components/PrivacyNotice'
 import api from '../lib/api'
 
 function Contact() {
@@ -12,6 +13,7 @@ function Contact() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [privacyAccepted, setPrivacyAccepted] = useState(false)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -24,7 +26,7 @@ function Contact() {
     setLoading(true)
     setError('')
     try {
-      await api.post('/contact', { name: name.trim(), email: email.trim(), message: message.trim() })
+      await api.post('/contact', { name: name.trim(), email: email.trim(), message: message.trim(), privacyAccepted })
       setSubmitted(true)
     } catch (err) {
       const errorMessage = isAxiosError<{ error?: string }>(err)
@@ -95,6 +97,14 @@ function Contact() {
               className="w-full rounded-lg border border-white/10 bg-black/30 px-4 py-2.5 text-white placeholder:text-white/30 focus:border-gold-400 focus:outline-none"
             />
           </div>
+
+          <PrivacyNotice
+            purpose="responder a tu consulta."
+            basis="tu consentimiento al enviarla."
+            anchor="contacto"
+            checked={privacyAccepted}
+            onChange={setPrivacyAccepted}
+          />
 
           {error && (
             <p className="flex items-center gap-2 text-sm text-red-400">

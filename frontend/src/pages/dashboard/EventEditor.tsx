@@ -3,17 +3,23 @@ import { motion } from 'framer-motion'
 import {
   ArrowLeft,
   Camera,
+  Check,
   CircleAlert,
   Eye,
   EyeOff,
   Loader2,
+  Lock,
   Save,
+  Users,
 } from 'lucide-react'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import RegistrationFormBuilder, {
+  type RegistrationFormDraft,
+} from '../../components/dashboard/RegistrationFormBuilder'
 import RichTextEditor from '../../components/dashboard/RichTextEditor'
 import api from '../../lib/api'
-import type { EsoliupoEvent } from '../../types/event'
+import type { ManagedEvent } from '../../types/event'
 
 function getErrorMessage(err: unknown, fallback: string) {
   return isAxiosError<{ error?: string }>(err) ? err.response?.data.error ?? fallback : fallback
@@ -44,10 +50,29 @@ function EventEditor() {
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
   const [published, setPublished] = useState(false)
 
+  const [form, setForm] = useState<RegistrationFormDraft>({
+    enabled: false,
+    membersOnly: false,
+    capacity: '',
+    fields: [],
+  })
+  const [formLocked, setFormLocked] = useState(false)
+  const [hasRegistration, setHasRegistration] = useState(false)
+  const [confirmingPublish, setConfirmingPublish] = useState(false)
+  const [saved, setSaved] = useState(false)
+
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [publishing, setPublishing] = useState(false)
   const [uploadingCover, setUploadingCover] = useState(false)
+
+  function applyFormState(event: ManagedEvent) {
+    setFormLocked(event.formLocked)
+    setHasRegistration(Boolean(event.registration))
+    if (event.form) {
+      setForm({ ...event.form, capacity: String(event.form.capacity) })
+    }
+  }
 
   useEffect(() => {
     if (!id) return
@@ -55,7 +80,7 @@ function EventEditor() {
       setLoading(true)
       setLoadError('')
       try {
-        const res = await api.get<{ event: EsoliupoEvent }>(`/events/${id}`)
+        const res = await api.get<{ event: ManagedEvent }>(`/events/${id}`)
         const event = res.data.event
         setTitle(event.title)
         setPlace(event.place)
@@ -64,6 +89,7 @@ function EventEditor() {
         setContent(event.content)
         setCoverImageUrl(event.coverImageUrl)
         setPublished(event.published)
+        applyFormState(event)
       } catch (err) {
         setLoadError(getErrorMessage(err, 'No se ha podido cargar el evento.'))
       } finally {
@@ -72,31 +98,51 @@ function EventEditor() {
     })()
   }, [id])
 
-  async function handleSave() {
+  function handleFormChange(next: RegistrationFormDraft) {
+    setForm(next)
+    setConfirmingPublish(false)
+  }
+
+  function buildPayload() {
     if (!title.trim() || !description.trim() || !place.trim() || !date) {
       setSaveError('Rellena nombre, descripción, lugar y fecha.')
-      return
+      return null
     }
+
+    return {
+      title,
+      description,
+      place,
+      date: new Date(date).toISOString(),
+      content,
+      ...(!formLocked && {
+        form: form.enabled
+          ? {
+              enabled: true,
+              membersOnly: form.membersOnly,
+              capacity: Number(form.capacity),
+              fields: form.fields,
+            }
+          : { enabled: false },
+      }),
+    }
+  }
+
+  async function handleSave() {
+    const payload = buildPayload()
+    if (!payload) return
 
     setSaving(true)
     setSaveError('')
+    setSaved(false)
     try {
       if (isEditing) {
-        await api.patch(`/events/${id}`, {
-          title,
-          description,
-          place,
-          date: new Date(date).toISOString(),
-          content,
-        })
+        const res = await api.patch<{ event: ManagedEvent }>(`/events/${id}`, payload)
+        applyFormState(res.data.event)
+        setSaved(true)
+        setTimeout(() => setSaved(false), 2000)
       } else {
-        const res = await api.post<{ event: EsoliupoEvent }>('/events', {
-          title,
-          description,
-          place,
-          date: new Date(date).toISOString(),
-          content,
-        })
+        const res = await api.post<{ event: ManagedEvent }>('/events', payload)
         navigate(`/dashboard/eventos/${res.data.event.id}`, { replace: true })
       }
     } catch (err) {
@@ -106,20 +152,36 @@ function EventEditor() {
     }
   }
 
-  async function handleTogglePublished() {
-    if (!id) return
+  async function updatePublication(changes: object) {
     setPublishing(true)
     setSaveError('')
     try {
-      const res = await api.patch<{ event: EsoliupoEvent }>(`/events/${id}`, {
-        published: !published,
-      })
+      const res = await api.patch<{ event: ManagedEvent }>(`/events/${id}`, changes)
       setPublished(res.data.event.published)
+      applyFormState(res.data.event)
     } catch (err) {
       setSaveError(getErrorMessage(err, 'No se ha podido cambiar la publicación.'))
     } finally {
       setPublishing(false)
+      setConfirmingPublish(false)
     }
+  }
+
+  function handleTogglePublished() {
+    if (published) {
+      updatePublication({ published: false })
+      return
+    }
+    if (!formLocked && !confirmingPublish) {
+      setConfirmingPublish(true)
+      return
+    }
+    const payload = buildPayload()
+    if (!payload) {
+      setConfirmingPublish(false)
+      return
+    }
+    updatePublication({ ...payload, published: true })
   }
 
   async function handleCoverSelected(event: ChangeEvent<HTMLInputElement>) {
@@ -132,7 +194,7 @@ function EventEditor() {
     try {
       const formData = new FormData()
       formData.append('cover', file)
-      const res = await api.post<{ event: EsoliupoEvent }>(`/events/${id}/cover`, formData, {
+      const res = await api.post<{ event: ManagedEvent }>(`/events/${id}/cover`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       setCoverImageUrl(res.data.event.coverImageUrl)
@@ -276,6 +338,37 @@ function EventEditor() {
             <RichTextEditor value={content} onChange={setContent} />
           </div>
 
+          <RegistrationFormBuilder value={form} locked={formLocked} onChange={handleFormChange} />
+
+          {isEditing && hasRegistration && (
+            <Link
+              to={`/dashboard/eventos/${id}/inscritos`}
+              className="inline-flex items-center gap-2 text-sm text-gold-400 hover:underline"
+            >
+              <Users size={15} />
+              Ver inscritos
+            </Link>
+          )}
+
+          {confirmingPublish && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-lg bg-gold-400/10 px-4 py-3 text-sm text-gold-400"
+            >
+              <Lock size={15} className="mt-0.5 shrink-0" />
+              {form.enabled
+                ? 'Se guardarán los cambios y se publicará el evento. El formulario ya no se podrá modificar nunca más. Pulsa de nuevo para confirmar.'
+                : 'Se publicará sin formulario de inscripción y ya no podrás añadirlo después. Pulsa de nuevo para confirmar.'}
+            </p>
+          )}
+
+          {saved && (
+            <p className="flex items-center gap-2 text-sm text-green-400">
+              <Check size={14} />
+              Guardado.
+            </p>
+          )}
+
           {saveError && (
             <p className="flex items-center gap-2 text-sm text-red-400">
               <CircleAlert size={14} />
@@ -316,7 +409,11 @@ function EventEditor() {
                 ) : (
                   <Eye size={16} />
                 )}
-                {published ? 'Ocultar de Actividades' : 'Publicar en Actividades'}
+                {published
+                  ? 'Ocultar de Actividades'
+                  : confirmingPublish
+                    ? 'Confirmar publicación'
+                    : 'Publicar en Actividades'}
               </button>
             )}
           </div>

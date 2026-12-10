@@ -6,6 +6,7 @@ import { renderPasswordResetEmail } from '../lib/emailTemplates.js'
 import { sendMail } from '../lib/mailer.js'
 import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'
+import { REVOKE_SESSIONS } from '../lib/session.js'
 import { normalizeSocialUrl } from '../lib/socialLinks.js'
 import { avatarPath, avatarUrl } from '../lib/storage.js'
 
@@ -22,6 +23,7 @@ function toPublicUser(user) {
     linkedinUrl: user.linkedinUrl,
     githubUrl: user.githubUrl,
     notifyEvents: user.notifyEvents,
+    showInMembersList: user.showInMembersList,
     createdAt: user.createdAt,
   }
 }
@@ -132,7 +134,7 @@ export async function updateUserStatus(req, res) {
 
   const updated = await prisma.user.update({
     where: { id },
-    data: { active },
+    data: { active, ...(!active && REVOKE_SESSIONS) },
     include: { position: true },
   })
   res.json({ user: toPublicUser(updated) })
@@ -140,7 +142,7 @@ export async function updateUserStatus(req, res) {
 
 export async function updateUserProfile(req, res) {
   const { id } = req.params
-  const { studies, photoUrl, notifyEvents, linkedinUrl, githubUrl } = req.body
+  const { studies, photoUrl, notifyEvents, showInMembersList, linkedinUrl, githubUrl } = req.body
 
   const data = {}
   if (studies !== undefined) data.studies = studies?.trim() || null
@@ -150,6 +152,12 @@ export async function updateUserProfile(req, res) {
       return res.status(400).json({ error: 'Preferencia inválida.' })
     }
     data.notifyEvents = notifyEvents
+  }
+  if (showInMembersList !== undefined) {
+    if (typeof showInMembersList !== 'boolean') {
+      return res.status(400).json({ error: 'Preferencia inválida.' })
+    }
+    data.showInMembersList = showInMembersList
   }
   if (linkedinUrl !== undefined) {
     const result = normalizeSocialUrl('linkedinUrl', linkedinUrl)
@@ -240,7 +248,10 @@ export async function resetUserPassword(req, res) {
 
   const temporaryPassword = generateTemporaryPassword()
   const passwordHash = await bcrypt.hash(temporaryPassword, 10)
-  await prisma.user.update({ where: { id }, data: { passwordHash, mustChangePassword: true } })
+  await prisma.user.update({
+    where: { id },
+    data: { passwordHash, mustChangePassword: true, ...REVOKE_SESSIONS },
+  })
 
   let emailSent = true
   try {

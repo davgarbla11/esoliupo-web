@@ -22,7 +22,11 @@ model User {
   role                Role                 @default(SOCIO)
   active              Boolean              @default(true)
   mustChangePassword  Boolean              @default(false)
+  sessionVersion      Int                  @default(0)
   notifyEvents        Boolean              @default(true)
+  showInMembersList   Boolean              @default(false)
+  legalVersion        String?
+  legalAcceptedAt     DateTime?
   studies             String?
   photoUrl            String?
   linkedinUrl         String?
@@ -35,6 +39,7 @@ model User {
   contactReplies      ContactMessage[]     @relation("ContactMessageRepliedBy")
   passwordResetTokens PasswordResetToken[]
   announcements       Announcement[]
+  eventRegistrations  EventRegistration[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -58,13 +63,15 @@ enum MembershipRequestStatus {
 }
 
 model MembershipRequest {
-  id           String                  @id @default(uuid())
-  name         String
-  email        String
-  motivation   String
-  isUpoStudent Boolean
-  status       MembershipRequestStatus @default(PENDING)
-  createdAt    DateTime                @default(now())
+  id                String                  @id @default(uuid())
+  name              String
+  email             String
+  motivation        String
+  isUpoStudent      Boolean
+  privacyVersion    String?
+  privacyAcceptedAt DateTime?
+  status            MembershipRequestStatus @default(PENDING)
+  createdAt         DateTime                @default(now())
 
   @@map("membership_requests")
 }
@@ -86,19 +93,53 @@ model LeaveRequest {
 }
 
 model Event {
-  id            String   @id @default(uuid())
-  title         String
-  description   String
-  place         String
-  date          DateTime
-  content       String   @default("")
-  coverImageUrl String?
-  published     Boolean   @default(false)
-  notifiedAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String              @id @default(uuid())
+  title            String
+  description      String
+  place            String
+  date             DateTime
+  content          String              @default("")
+  coverImageUrl    String?
+  published        Boolean             @default(false)
+  notifiedAt       DateTime?
+  firstPublishedAt DateTime?
+  form             EventForm?
+  registrations    EventRegistration[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@map("events")
+}
+
+model EventForm {
+  eventId     String   @id
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  enabled     Boolean  @default(false)
+  membersOnly Boolean  @default(false)
+  capacity    Int
+  fields      Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("event_forms")
+}
+
+model EventRegistration {
+  id                String    @id @default(uuid())
+  eventId           String
+  event             Event     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  userId            String?
+  user              User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name              String
+  email             String
+  answers           Json
+  privacyVersion    String?
+  privacyAcceptedAt DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@unique([eventId, email])
+  @@unique([eventId, userId])
+  @@map("event_registrations")
 }
 
 model Training {
@@ -142,8 +183,8 @@ model AuditLog {
   statusCode Int
   createdAt  DateTime @default(now())
 
-  @@map("audit_logs")
   @@index([createdAt])
+  @@map("audit_logs")
 }
 
 enum ContactMessageStatus {
@@ -152,16 +193,18 @@ enum ContactMessageStatus {
 }
 
 model ContactMessage {
-  id           String               @id @default(uuid())
-  name         String
-  email        String
-  message      String
-  status       ContactMessageStatus @default(PENDING)
-  reply        String?
-  repliedById  String?
-  repliedBy    User?                @relation("ContactMessageRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
-  repliedAt    DateTime?
-  createdAt    DateTime             @default(now())
+  id                String               @id @default(uuid())
+  name              String
+  email             String
+  message           String
+  status            ContactMessageStatus @default(PENDING)
+  reply             String?
+  repliedById       String?
+  repliedBy         User?                @relation("ContactMessageRepliedBy", fields: [repliedById], references: [id], onDelete: SetNull)
+  repliedAt         DateTime?
+  privacyVersion    String?
+  privacyAcceptedAt DateTime?
+  createdAt         DateTime             @default(now())
 
   @@map("contact_messages")
 }

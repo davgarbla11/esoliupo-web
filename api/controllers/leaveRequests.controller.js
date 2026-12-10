@@ -2,6 +2,7 @@ import { renderLeaveApprovedEmail } from '../lib/emailTemplates.js'
 import { sendMail } from '../lib/mailer.js'
 import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'
+import { REVOKE_SESSIONS } from '../lib/session.js'
 
 function toPublicLeaveRequest(request) {
   return {
@@ -60,7 +61,7 @@ export async function approveLeaveRequest(req, res) {
 
   const user = await prisma.user.update({
     where: { id: request.userId },
-    data: { active: false },
+    data: { active: false, ...REVOKE_SESSIONS },
   })
   await prisma.leaveRequest.update({ where: { id }, data: { status: 'APPROVED' } })
 

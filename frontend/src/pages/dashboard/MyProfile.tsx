@@ -10,6 +10,7 @@ import {
   Loader2,
   MessageCircle,
   Save,
+  Users,
   UserX,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -58,6 +59,9 @@ function MyProfile() {
   const [notifySaving, setNotifySaving] = useState(false)
   const [notifyError, setNotifyError] = useState('')
 
+  const [visibilitySaving, setVisibilitySaving] = useState(false)
+  const [visibilityError, setVisibilityError] = useState('')
+
   const [confirmingLeave, setConfirmingLeave] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState('')
@@ -67,6 +71,8 @@ function MyProfile() {
 
   const userId = user.id
   const notifyEvents = user.notifyEvents
+  const showInMembersList = user.showInMembersList
+  const canHideFromMembersList = user.role === 'SOCIO' || user.role === 'COLABORADOR_EXTERNO'
 
   async function handleSaveStudies() {
     setStudiesSaving(true)
@@ -113,6 +119,19 @@ function MyProfile() {
       setNotifyError(getErrorMessage(err, 'No se ha podido guardar la preferencia.'))
     } finally {
       setNotifySaving(false)
+    }
+  }
+
+  async function handleToggleShowInMembersList() {
+    setVisibilitySaving(true)
+    setVisibilityError('')
+    try {
+      await api.patch(`/users/${userId}/profile`, { showInMembersList: !showInMembersList })
+      await refreshUser()
+    } catch (err) {
+      setVisibilityError(getErrorMessage(err, 'No se ha podido guardar la preferencia.'))
+    } finally {
+      setVisibilitySaving(false)
     }
   }
 
@@ -320,6 +339,39 @@ function MyProfile() {
           <p className="mt-1 flex items-center gap-2 px-3 text-sm text-red-400">
             <CircleAlert size={14} />
             {notifyError}
+          </p>
+        )}
+
+        {canHideFromMembersList && (
+          <div className="mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5">
+            <Users size={16} className="text-white/60" />
+            <span className="flex-1 text-sm text-white/80">
+              Aparecer en la web pública, en la lista de{' '}
+              {user.role === 'SOCIO' ? 'socios' : 'colaboradores externos'}
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleShowInMembersList}
+              disabled={visibilitySaving}
+              role="switch"
+              aria-checked={showInMembersList}
+              aria-label="Aparecer en la web pública"
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                showInMembersList ? 'bg-gold-400' : 'bg-white/15'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  showInMembersList ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        )}
+        {visibilityError && (
+          <p className="mt-1 flex items-center gap-2 px-3 text-sm text-red-400">
+            <CircleAlert size={14} />
+            {visibilityError}
           </p>
         )}
 

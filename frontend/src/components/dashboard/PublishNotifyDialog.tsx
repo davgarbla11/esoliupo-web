@@ -1,10 +1,11 @@
-import { CircleAlert, Loader2, Mail, X } from 'lucide-react'
+import { CircleAlert, Loader2, Lock, Mail, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import api from '../../lib/api'
 
 type PublishNotifyDialogProps = {
   title: string
   notifiedAt: string | null
+  warning?: string
   onClose: () => void
   onPublishOnly: () => Promise<void>
   onPublishAndNotify: () => Promise<void>
@@ -20,6 +21,7 @@ const DATE_LABEL = new Intl.DateTimeFormat('es-ES', {
 function PublishNotifyDialog({
   title,
   notifiedAt,
+  warning,
   onClose,
   onPublishOnly,
   onPublishAndNotify,
@@ -88,6 +90,13 @@ function PublishNotifyDialog({
           tienen las notificaciones activadas
           {loadingCount ? '...' : count !== null ? ` (${count} destinatarios)` : ''}.
         </p>
+
+        {warning && (
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-gold-400/10 px-3 py-2 text-xs text-gold-400">
+            <Lock size={13} className="mt-0.5 shrink-0" />
+            {warning}
+          </p>
+        )}
 
         {notifiedAt && (
           <p className="mt-3 flex items-center gap-2 rounded-lg bg-gold-400/10 px-3 py-2 text-xs text-gold-400">

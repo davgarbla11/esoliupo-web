@@ -13,7 +13,9 @@ export type User = {
   linkedinUrl: string | null
   githubUrl: string | null
   notifyEvents: boolean
+  showInMembersList: boolean
   mustChangePassword: boolean
+  legalAccepted: boolean
 }
 
 type AuthContextValue = {

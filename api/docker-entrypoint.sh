@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 
-echo "Aplicando migraciones (prisma migrate deploy)..."
-npx prisma migrate deploy
+chown -R node:node /app/storage
 
-exec "$@"
+echo "Aplicando migraciones (prisma migrate deploy)..."
+su-exec node node_modules/.bin/prisma migrate deploy
+
+exec su-exec node "$@"

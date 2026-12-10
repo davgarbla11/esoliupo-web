@@ -3,6 +3,7 @@ import {
   renderMembershipApprovedEmail,
   renderMembershipRequestReceivedEmail,
 } from '../lib/emailTemplates.js'
+import { hasAcceptedPrivacy, PRIVACY_REQUIRED_ERROR, privacyRecord } from '../lib/legal.js'
 import { sendMail } from '../lib/mailer.js'
 import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'
@@ -23,9 +24,18 @@ export async function createMembershipRequest(req, res) {
   if (typeof isUpoStudent !== 'boolean') {
     return res.status(400).json({ error: 'Indica si estudias en la UPO.' })
   }
+  if (!hasAcceptedPrivacy(req.body)) {
+    return res.status(400).json({ error: PRIVACY_REQUIRED_ERROR })
+  }
 
   const request = await prisma.membershipRequest.create({
-    data: { name: name.trim(), email: email.trim(), motivation: motivation.trim(), isUpoStudent },
+    data: {
+      name: name.trim(),
+      email: email.trim(),
+      motivation: motivation.trim(),
+      isUpoStudent,
+      ...privacyRecord(),
+    },
   })
 
   try {
