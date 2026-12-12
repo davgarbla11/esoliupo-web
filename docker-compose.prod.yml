@@ -1,11 +1,13 @@
 services:
   api:
-    build:
-      context: ./api
+    image: ${IMAGE_PREFIX:-ghcr.io/davgarbla11}/esoliupo-api:${APP_VERSION:?Falta APP_VERSION. Despliega con ./deploy.sh VERSION}
     restart: unless-stopped
     init: true
     env_file:
-      - ./api/.env.production
+      - ./.env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
     networks:
       - default
       - database
@@ -28,11 +30,7 @@ services:
       start_period: 60s
 
   web:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_URL: ${VITE_API_URL:-/api}
-        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:?Falta VITE_GOOGLE_CLIENT_ID en .env.production}
+    image: ${IMAGE_PREFIX:-ghcr.io/davgarbla11}/esoliupo-web:${APP_VERSION:?Falta APP_VERSION. Despliega con ./deploy.sh VERSION}
     restart: unless-stopped
     depends_on:
       api:

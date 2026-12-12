@@ -1,5 +1,7 @@
 # Despliegue en producción
 
+Cada versión de la web es una release de GitHub. Al publicarla, GitHub construye las imágenes y las sube a GHCR. En el servidor, `./deploy.sh VERSIÓN` descarga esa versión, copia la base de datos y la arranca.
+
 Visitante → Cloudflare (HTTPS) → nginx del servidor (HTTPS) → `127.0.0.1:8081` (contenedor web) → contenedor API → PostgreSQL central (otro contenedor).
 
 La guía supone Ubuntu o Debian, con nginx instalado en el servidor y PostgreSQL 17 o posterior en Docker. El usuario `esoliupo` solo puede entrar en su propia base de datos, y cada aplicación habla con PostgreSQL por su propia red privada.
@@ -131,44 +133,81 @@ docker exec -i postgres pg_restore -U postgres --role=esoliupo -d esoliupo --no-
 
 ## 5. Configuración
 
-Actualiza el código y, si no existen, crea los dos archivos:
+Toda la configuración está en un único archivo, `.env`, en la raíz del proyecto. Actualiza el código y, si no existe, créalo:
 
 ```bash
-cp -n .env.production.example .env.production && cp -n api/.env.production.example api/.env.production && chmod 600 .env.production api/.env.production
+cp -n .env.example .env && chmod 600 .env
 ```
 
-En `.env.production`: `VITE_GOOGLE_CLIENT_ID`.
-
-En `api/.env.production`:
+Cambia estas variables. El resto puede quedarse como en el ejemplo:
 
 | Variable | Valor |
 |---|---|
-| `DATABASE_URL` | La del ejemplo, con la contraseña del paso 3 en lugar de `change-me` |
+| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@postgres:5432/esoliupo?schema=public&connection_limit=10`, con la contraseña del paso 3 |
 | `TRUST_PROXY` | `2` |
 | `JWT_SECRET` | Resultado de `openssl rand -hex 48`. Si ya había uno, consérvalo o se cerrarán todas las sesiones |
 | `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.org`, sin barra final |
-| `GOOGLE_CLIENT_ID` | El mismo que en el otro archivo |
+| `VITE_API_URL` | `/api` |
+| `GOOGLE_CLIENT_ID` y `VITE_GOOGLE_CLIENT_ID` | El mismo ID de cliente de Google en los dos |
 | `GMAIL_OAUTH_*` | Los del correo. Vacíos, no se envía ninguno |
 | `SEED_ADMIN_PASSWORD` | Solo para una instalación nueva |
 
+Deja `APP_VERSION` vacío: lo rellena `deploy.sh`.
+
+`NODE_ENV` y `PORT` no hace falta cambiarlos: Docker los fija en producción. Si una contraseña lleva `$`, ponla entre comillas simples.
+
 Si falta algo obligatorio, la API no arranca y dice qué es. En Google Cloud, añade tu dominio a los orígenes autorizados.
 
-## 6. Arrancar
+## 6. Publicar y arrancar una versión
+
+### Preparar GitHub, una sola vez
+
+1. En el repositorio, ve a Settings → Secrets and variables → Actions → **Variables** y crea `VITE_GOOGLE_CLIENT_ID` con el ID de cliente de Google. No es secreto: acaba dentro de la web.
+2. Tras la primera release aparecerán los paquetes `esoliupo-api` y `esoliupo-web` en tu perfil, en «Packages». Si son privados, en el servidor inicia sesión con un token de GitHub con permiso `read:packages`:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build --wait
+docker login ghcr.io -u davgarbla11
 ```
 
-Las migraciones se aplican solas. Comprueba que responde:
+### Publicar una versión
+
+En GitHub, Releases → «Draft a new release». Crea una etiqueta con la versión, por ejemplo `v1.0.0`, y pulsa «Publish release». En la pestaña Actions verás cómo se construyen las imágenes; tarda unos minutos.
+
+Usa versiones como `v1.2.0`: la última cifra para arreglos, la del medio para novedades y la primera para cambios grandes. La versión aparece en el pie de la web.
+
+### Desplegarla en el servidor
+
+En el servidor solo hacen falta este repositorio (por `docker-compose.prod.yml` y `deploy.sh`) y el `.env`. Desde la carpeta del proyecto:
 
 ```bash
-curl http://127.0.0.1:8081/api/health
+git pull && ./deploy.sh 1.0.0
 ```
+
+El script:
+
+1. Descarga las imágenes de esa versión. Si no existen, se para sin tocar nada.
+2. Guarda una copia de la base de datos en `backups/`. Si falla, se para.
+3. Apunta la versión en `APP_VERSION` del `.env` y arranca los contenedores. Las migraciones se aplican solas.
+4. Comprueba que la API responde con la versión nueva.
+
+Por defecto copia la base `esoliupo` del contenedor `postgres` con el usuario `postgres`. Si los tuyos se llaman de otra forma, añade `DB_CONTAINER`, `DB_ADMIN_USER` o `DB_NAME` al `.env`.
 
 Solo en una instalación **nueva**, crea el administrador (si ya existía, esto le cambiaría la contraseña):
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec api node prisma/seed.js
+docker compose -f docker-compose.prod.yml exec api node prisma/seed.js
+```
+
+### Volver a una versión anterior
+
+```bash
+./deploy.sh 1.0.0
+```
+
+Si la versión nueva cambió la base de datos, restaura antes la copia que hizo el script al desplegarla:
+
+```bash
+docker exec -i postgres pg_restore -U postgres -d esoliupo --clean --if-exists --no-owner --role=esoliupo < backups/antes-de-1.1.0-FECHA.dump
 ```
 
 ## 7. Cloudflare y nginx del servidor
@@ -256,13 +295,13 @@ Si cambias los textos de forma relevante, actualiza la fecha en ese archivo y `L
 La política promete conservar los datos 12 meses como máximo. Revísalo cada mes: sin `--apply` solo muestra lo que se borraría.
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec api node scripts/privacy-cleanup.js
+docker compose -f docker-compose.prod.yml exec api node scripts/privacy-cleanup.js
 ```
 
 Si alguien pide suprimir sus datos (hay un mes para responder), su cuenta debe estar dada de baja:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec api node scripts/erase-user.js correo@ejemplo.com
+docker compose -f docker-compose.prod.yml exec api node scripts/erase-user.js correo@ejemplo.com
 ```
 
 Añade `--apply` a cualquiera de los dos para borrar de verdad. No se puede deshacer, y las copias de seguridad los conservan hasta que caducan.
@@ -280,11 +319,13 @@ Suele tardar entre unos días y varias semanas. El modo mantenimiento debe estar
 
 ## Actualizar más adelante
 
-Haz una copia de la base de datos, actualiza el código y repite el comando del paso 6. Para ver errores:
+Publica una release nueva y, en el servidor, ejecuta `git pull && ./deploy.sh` con su versión. Para ver errores:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 100 api
+docker compose -f docker-compose.prod.yml logs --tail 100 api
 ```
+
+Las copias de `backups/` no se borran solas. Elimina de vez en cuando las antiguas.
 
 ## Cuando todo funcione
 

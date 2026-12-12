@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../lib/loadEnv.js'
 import fs from 'fs'
 import prisma from '../lib/prisma.js'
 import { avatarPath } from '../lib/storage.js'
