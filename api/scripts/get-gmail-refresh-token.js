@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../lib/loadEnv.js'
 import { exec } from 'child_process'
 import http from 'http'
 import { OAuth2Client } from 'google-auth-library'

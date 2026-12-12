@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../lib/loadEnv.js'
 import prisma from '../lib/prisma.js'
 
 const apply = process.argv.includes('--apply')

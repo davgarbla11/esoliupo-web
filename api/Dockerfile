@@ -4,7 +4,9 @@ RUN apk add --no-cache openssl su-exec
 
 WORKDIR /app
 
+ARG APP_VERSION=dev
 ENV NODE_ENV=production
+ENV APP_VERSION=${APP_VERSION}
 
 COPY package*.json ./
 RUN npm ci --omit=dev

@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import '../lib/loadEnv.js'
 import bcrypt from 'bcryptjs'
 import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'

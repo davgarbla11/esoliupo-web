@@ -14,7 +14,7 @@ import usersRoutes from './users.routes.js'
 
 const router = Router()
 
-router.get('/health', (req, res) => res.json({ status: 'ok' }))
+router.get('/health', (req, res) => res.json({ status: 'ok', version: process.env.APP_VERSION ?? 'dev' }))
 router.use('/announcements', announcementsRoutes)
 router.use('/auth', authRoutes)
 router.use('/users', usersRoutes)

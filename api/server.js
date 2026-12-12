@@ -1,4 +1,4 @@
-import 'dotenv/config'
+import './lib/loadEnv.js'
 import { assertProductionEnv } from './lib/env.js'
 
 assertProductionEnv()
