@@ -24,7 +24,10 @@ DB_CONTAINER="$(env_value DB_CONTAINER)"
 DB_ADMIN_USER="$(env_value DB_ADMIN_USER)"
 DB_ADMIN_USER="${DB_ADMIN_USER:-postgres}"
 DB_NAME="$(env_value DB_NAME)"
-DB_NAME="${DB_NAME:-esoliupo}"
+if [ -z "$DB_NAME" ]; then
+  DB_NAME="$(env_value DATABASE_URL | sed -n 's#^[a-z]*://[^/]*/\([^?]*\).*#\1#p')"
+fi
+[ -n "$DB_NAME" ] || fail "no se ha podido leer el nombre de la base de datos de DATABASE_URL. Indícalo en DB_NAME."
 BACKUP_DIR="$(env_value BACKUP_DIR)"
 BACKUP_DIR="${BACKUP_DIR:-backups}"
 

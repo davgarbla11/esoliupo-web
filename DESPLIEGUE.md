@@ -4,7 +4,7 @@ Cada versión de la web es una release de GitHub. Al publicarla, GitHub construy
 
 Visitante → Cloudflare (HTTPS) → nginx del servidor (HTTPS) → `127.0.0.1:8081` (contenedor web) → contenedor API → PostgreSQL de la máquina.
 
-La guía supone Ubuntu o Debian, con nginx y PostgreSQL instalados directamente en el servidor, y Docker para las aplicaciones. El usuario `esoliupo` solo puede entrar en su propia base de datos.
+La guía supone Ubuntu o Debian, con nginx y PostgreSQL instalados directamente en el servidor, y Docker para las aplicaciones. El usuario `esoliupo` solo puede entrar en su propia base de datos, `db_web`.
 
 ## 1. Si ya hay una versión en marcha, guarda sus datos
 
@@ -51,7 +51,7 @@ listen_addresses = 'localhost,172.20.0.1'
 Al final del segundo (`pg_hba.conf`), permite solo a esta aplicación, solo desde esa red y solo con contraseña:
 
 ```
-host    esoliupo    esoliupo    172.20.0.0/24    scram-sha-256
+host    db_web      esoliupo    172.20.0.0/24    scram-sha-256
 ```
 
 Al arrancar el servidor, PostgreSQL puede iniciarse antes que Docker, cuando `172.20.0.1` aún no existe. Entonces solo escucharía en `localhost` y la web no podría conectar. Para evitarlo, permite escuchar en una IP que todavía no está:
@@ -91,8 +91,8 @@ Dentro, ejecuta esto. `\password` pedirá la contraseña sin dejarla en el histo
 ```sql
 CREATE ROLE esoliupo LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 20;
 \password esoliupo
-CREATE DATABASE esoliupo OWNER esoliupo;
-REVOKE ALL ON DATABASE esoliupo FROM PUBLIC;
+CREATE DATABASE db_web OWNER esoliupo;
+REVOKE ALL ON DATABASE db_web FROM PUBLIC;
 ```
 
 Para cada aplicación, repite estos pasos con otro nombre, añade su línea en `pg_hba.conf` y conecta su contenedor a `red_apps`. El `REVOKE` impide que unas entren en las bases de las otras.
@@ -102,7 +102,7 @@ Para cada aplicación, repite estos pasos con otro nombre, añade su línea en `
 Solo si hiciste el paso 1. Debe hacerse con la base nueva todavía vacía:
 
 ```bash
-sudo -u postgres pg_restore --role=esoliupo -d esoliupo --no-owner --no-acl --exit-on-error < ~/esoliupo-antigua.dump
+sudo -u postgres pg_restore --role=esoliupo -d db_web --no-owner --no-acl --exit-on-error < ~/esoliupo-antigua.dump
 ```
 
 ## 5. Configuración
@@ -117,10 +117,10 @@ Cambia estas variables. El resto puede quedarse como en el ejemplo:
 
 | Variable | Valor |
 |---|---|
-| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@172.20.0.1:5432/esoliupo?schema=public&connection_limit=10`, con la contraseña del paso 3 |
+| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@172.20.0.1:5432/db_web?schema=public&connection_limit=10`, con la contraseña del paso 3 |
 | `TRUST_PROXY` | `2` |
 | `JWT_SECRET` | Resultado de `openssl rand -hex 48`. Si ya había uno, consérvalo o se cerrarán todas las sesiones |
-| `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.org`, sin barra final |
+| `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.es`, sin barra final |
 | `GOOGLE_CLIENT_ID` | El ID de cliente de Google. Lo usan la API y la web |
 | `GMAIL_OAUTH_*` | Los del correo. Vacíos, no se envía ninguno |
 | `SEED_ADMIN_PASSWORD` | Solo para una instalación nueva |
@@ -164,7 +164,7 @@ El script:
 3. Apunta la versión en `APP_VERSION` del `.env` y arranca los contenedores. Las migraciones se aplican solas.
 4. Comprueba que la API responde con la versión nueva.
 
-La copia la hace `pg_dump` como usuario `postgres`, así que el script puede pedirte tu contraseña de `sudo`. Si la base o su administrador se llaman de otra forma, añade `DB_NAME` o `DB_ADMIN_USER` al `.env`. Si algún día PostgreSQL pasa a un contenedor, indica su nombre en `DB_CONTAINER`.
+La copia la hace `pg_dump` como usuario `postgres`, así que el script puede pedirte tu contraseña de `sudo`. El nombre de la base lo saca de `DATABASE_URL`. Si su administrador no se llama `postgres`, indícalo en `DB_ADMIN_USER` en el `.env`. Si algún día PostgreSQL pasa a un contenedor, indica su nombre en `DB_CONTAINER`.
 
 Solo en una instalación **nueva**, crea el administrador (si ya existía, esto le cambiaría la contraseña):
 
@@ -181,16 +181,16 @@ docker compose -f docker-compose.prod.yml exec api node prisma/seed.js
 Si la versión nueva cambió la base de datos, restaura antes la copia que hizo el script al desplegarla:
 
 ```bash
-sudo -u postgres pg_restore -d esoliupo --clean --if-exists --no-owner --role=esoliupo < backups/antes-de-1.1.0-FECHA.dump
+sudo -u postgres pg_restore -d db_web --clean --if-exists --no-owner --role=esoliupo < backups/antes-de-1.1.0-FECHA.dump
 ```
 
 ## 7. Cloudflare y nginx del servidor
 
 ### En Cloudflare
 
-1. Añade `esoliupo.org` y comprueba que se copian los registros de correo (MX y TXT). Después cambia los servidores DNS donde esté registrado el dominio.
+1. Añade `esoliupo.es` y comprueba que se copian los registros de correo (MX y TXT). Después cambia los servidores DNS donde esté registrado el dominio.
 2. Crea dos registros A, `@` y `*`, con la IP del servidor y la nube naranja activada.
-3. En SSL/TLS elige **Full (strict)**. En «Origin Server» crea un certificado para `esoliupo.org` y `*.esoliupo.org` e instálalo en nginx.
+3. En SSL/TLS elige **Full (strict)**. En «Origin Server» crea un certificado para `esoliupo.es` y `*.esoliupo.es` e instálalo en nginx.
 4. Activa «Always Use HTTPS». Deja desactivados Rocket Loader, la ofuscación de correos y Web Analytics, y no uses «Cache Everything».
 
 ### En nginx
@@ -225,7 +225,7 @@ set_real_ip_from 2c0f:f248::/32;
 real_ip_header CF-Connecting-IP;
 ```
 
-Y estas líneas en el bloque de `esoliupo.org`:
+Y estas líneas en el bloque de `esoliupo.es`:
 
 ```nginx
 client_max_body_size 10m;
@@ -238,7 +238,7 @@ location / {
 }
 ```
 
-No hace falta un bloque para `/api`: lo separa el nginx del contenedor. Redirige `www.esoliupo.org` a `esoliupo.org` y rechaza los subdominios que no existan, porque el `*` los acepta todos.
+No hace falta un bloque para `/api`: lo separa el nginx del contenedor. Redirige `www.esoliupo.es` a `esoliupo.es` y rechaza los subdominios que no existan, porque el `*` los acepta todos.
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
@@ -255,7 +255,7 @@ sudo install -d -m 700 /var/backups/esoliupo
 En `sudo crontab -e`, cada noche y conservando 14 días:
 
 ```cron
-30 3 * * * su postgres -c 'pg_dump -Fc esoliupo' > /var/backups/esoliupo/bd-$(date +\%F).dump && find /var/backups/esoliupo -name 'bd-*.dump' -mtime +14 -delete
+30 3 * * * su postgres -c 'pg_dump -Fc db_web' > /var/backups/esoliupo/bd-$(date +\%F).dump && find /var/backups/esoliupo -name 'bd-*.dump' -mtime +14 -delete
 ```
 
 Las fotos están en el volumen de Docker terminado en `_uploads`; inclúyelo en tus copias.
@@ -284,9 +284,9 @@ También quedan tareas fuera de la web: aceptar el contrato de encargado del tra
 
 ## 10. Aparecer en Google
 
-1. Con la web abierta y en HTTPS, entra en [Google Search Console](https://search.google.com/search-console) y añade la propiedad de dominio `esoliupo.org`.
+1. Con la web abierta y en HTTPS, entra en [Google Search Console](https://search.google.com/search-console) y añade la propiedad de dominio `esoliupo.es`.
 2. Copia el registro TXT que te da y añádelo en el DNS de Cloudflare. Después pulsa «Verificar».
-3. En «Sitemaps», envía `https://esoliupo.org/sitemap.xml`.
+3. En «Sitemaps», envía `https://esoliupo.es/sitemap.xml`.
 4. En «Inspección de URLs», pide la indexación de la portada y de `/actividades`.
 
 Suele tardar entre unos días y varias semanas. El modo mantenimiento debe estar desactivado.
