@@ -113,23 +113,21 @@ Toda la configuración está en un único archivo, `.env`, en la raíz del proye
 cp -n .env.example .env && chmod 600 .env
 ```
 
-Cambia estas variables. El resto puede quedarse como en el ejemplo:
+El ejemplo ya trae los valores de producción. Cambia solo estos:
 
 | Variable | Valor |
 |---|---|
-| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@172.20.0.1:5432/db_web?schema=public&connection_limit=10`, con la contraseña del paso 3 |
-| `TRUST_PROXY` | `2` |
+| `DATABASE_URL` | Sustituye `change-me` por la contraseña del usuario `esoliupo` del paso 3 |
 | `JWT_SECRET` | Resultado de `openssl rand -hex 48`. Si ya había uno, consérvalo o se cerrarán todas las sesiones |
-| `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.es`, sin barra final |
 | `GOOGLE_CLIENT_ID` | El ID de cliente de Google. Lo usan la API y la web |
 | `GMAIL_OAUTH_*` | Los del correo. Vacíos, no se envía ninguno |
-| `SEED_ADMIN_PASSWORD` | Solo para una instalación nueva |
+| `SEED_ADMIN_PASSWORD` | Solo para una instalación nueva: resultado de `openssl rand -base64 24`. Bórrala después de crear el administrador |
 
-Deja `APP_VERSION` vacío: lo rellena `deploy.sh`.
+Deja `APP_VERSION` vacío: lo rellena `deploy.sh`. Si una contraseña lleva `$`, ponla entre comillas simples.
 
-`NODE_ENV` y `PORT` no hace falta cambiarlos: Docker los fija en producción. Si una contraseña lleva `$`, ponla entre comillas simples.
+Si falta algo o sigue con el valor de ejemplo, la API no arranca y dice qué es. En Google Cloud, añade `https://esoliupo.es` a los orígenes autorizados de tu ID de cliente.
 
-Si falta algo obligatorio, la API no arranca y dice qué es. En Google Cloud, añade tu dominio a los orígenes autorizados.
+En tu ordenador, el `.env` de desarrollo es distinto: `NODE_ENV=development`, la base de datos en `localhost`, `CORS_ORIGIN` y `SITE_URL` en `http://localhost:5173` y `VITE_API_URL="http://localhost:4000/api"`.
 
 ## 6. Publicar y arrancar una versión
 
