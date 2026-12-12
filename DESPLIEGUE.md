@@ -2,9 +2,9 @@
 
 Cada versión de la web es una release de GitHub. Al publicarla, GitHub construye las imágenes y las sube a GHCR. En el servidor, `./deploy.sh VERSIÓN` descarga esa versión, copia la base de datos y la arranca.
 
-Visitante → Cloudflare (HTTPS) → nginx del servidor (HTTPS) → `127.0.0.1:8081` (contenedor web) → contenedor API → PostgreSQL central (otro contenedor).
+Visitante → Cloudflare (HTTPS) → nginx del servidor (HTTPS) → `127.0.0.1:8081` (contenedor web) → contenedor API → PostgreSQL de la máquina.
 
-La guía supone Ubuntu o Debian, con nginx instalado en el servidor y PostgreSQL 17 o posterior en Docker. El usuario `esoliupo` solo puede entrar en su propia base de datos, y cada aplicación habla con PostgreSQL por su propia red privada.
+La guía supone Ubuntu o Debian, con nginx y PostgreSQL instalados directamente en el servidor, y Docker para las aplicaciones. El usuario `esoliupo` solo puede entrar en su propia base de datos.
 
 ## 1. Si ya hay una versión en marcha, guarda sus datos
 
@@ -26,81 +26,55 @@ ls -lh ~/esoliupo-antigua.dump
 
 No uses nunca `down -v`: borra las fotos subidas. Mantén la misma carpeta del proyecto, porque el volumen de fotos lleva su nombre.
 
-## 2. PostgreSQL central y red privada
+## 2. PostgreSQL de la máquina
 
-Crea la red privada entre esta aplicación y PostgreSQL:
+PostgreSQL está instalado directamente en el servidor, fuera de Docker. Los contenedores llegan a él por la red de Docker `red_apps` (`172.20.0.0/24`): PostgreSQL escucha en su puerta, `172.20.0.1`.
 
-```bash
-docker network create --internal esoliupo-db
-```
-
-### Si PostgreSQL ya está en marcha
-
-En su `docker-compose.yml`, añade la red a su servicio, conservando las que ya tenga. Si no tenía ninguna y otras aplicaciones lo usan, incluye también `default`:
-
-```yaml
-services:
-  postgres:
-    networks:
-      default:
-      esoliupo-db:
-        aliases:
-          - postgres
-
-networks:
-  esoliupo-db:
-    external: true
-```
-
-Al aplicarlo con `docker compose up -d`, PostgreSQL se reinicia unos segundos.
-
-### Si todavía no existe
-
-Crea una carpeta fuera de este proyecto, por ejemplo `/opt/postgres`, con este `docker-compose.yml`:
-
-```yaml
-services:
-  postgres:
-    image: postgres:17-alpine
-    container_name: postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
-    volumes:
-      - data:/var/lib/postgresql/data
-    networks:
-      esoliupo-db:
-        aliases:
-          - postgres
-    healthcheck:
-      test: ['CMD', 'pg_isready', '-U', 'postgres']
-      interval: 10s
-      timeout: 5s
-      retries: 6
-
-networks:
-  esoliupo-db:
-    external: true
-
-volumes:
-  data:
-```
-
-Dentro de esa carpeta, genera la contraseña de administrador y arráncalo:
+Si la red todavía no existe, créala:
 
 ```bash
-(umask 077; echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env)
+docker network create --subnet 172.20.0.0/24 --gateway 172.20.0.1 red_apps
 ```
+
+Busca los archivos de configuración de PostgreSQL:
 
 ```bash
-docker compose up -d --wait
+sudo -u postgres psql -Atc 'SHOW config_file' -c 'SHOW hba_file'
 ```
 
-No publiques el puerto 5432: no hace falta. Para cada aplicación nueva, crea otra red y añádela aquí.
+En el primero (`postgresql.conf`), que escuche solo en la máquina y en esa red:
+
+```
+listen_addresses = 'localhost,172.20.0.1'
+```
+
+Al final del segundo (`pg_hba.conf`), permite solo a esta aplicación, solo desde esa red y solo con contraseña:
+
+```
+host    esoliupo    esoliupo    172.20.0.0/24    scram-sha-256
+```
+
+Al arrancar el servidor, PostgreSQL puede iniciarse antes que Docker, cuando `172.20.0.1` aún no existe. Entonces solo escucharía en `localhost` y la web no podría conectar. Para evitarlo, permite escuchar en una IP que todavía no está:
+
+```bash
+echo 'net.ipv4.ip_nonlocal_bind = 1' | sudo tee /etc/sysctl.d/90-postgres-docker.conf && sudo sysctl --system
+```
+
+Reinicia PostgreSQL:
+
+```bash
+sudo systemctl restart postgresql
+```
+
+Si usas `ufw`, deja pasar a esa red:
+
+```bash
+sudo ufw allow from 172.20.0.0/24 to 172.20.0.1 port 5432 proto tcp
+```
 
 ## 3. Crear el usuario y la base de datos
 
-Si tu contenedor o su administrador no se llaman `postgres`, cámbialo en estos comandos. Genera la contraseña de la aplicación y guárdala:
+Genera la contraseña de la aplicación y guárdala:
 
 ```bash
 openssl rand -hex 24
@@ -109,7 +83,7 @@ openssl rand -hex 24
 Abre PostgreSQL:
 
 ```bash
-docker exec -it postgres psql -U postgres
+sudo -u postgres psql
 ```
 
 Dentro, ejecuta esto. `\password` pedirá la contraseña sin dejarla en el historial:
@@ -121,14 +95,14 @@ CREATE DATABASE esoliupo OWNER esoliupo;
 REVOKE ALL ON DATABASE esoliupo FROM PUBLIC;
 ```
 
-Para cada aplicación, repite estos pasos con otro nombre. El `REVOKE` impide que unas entren en las bases de las otras.
+Para cada aplicación, repite estos pasos con otro nombre, añade su línea en `pg_hba.conf` y conecta su contenedor a `red_apps`. El `REVOKE` impide que unas entren en las bases de las otras.
 
 ## 4. Recuperar los datos antiguos
 
 Solo si hiciste el paso 1. Debe hacerse con la base nueva todavía vacía:
 
 ```bash
-docker exec -i postgres pg_restore -U postgres --role=esoliupo -d esoliupo --no-owner --no-acl --exit-on-error < ~/esoliupo-antigua.dump
+sudo -u postgres pg_restore --role=esoliupo -d esoliupo --no-owner --no-acl --exit-on-error < ~/esoliupo-antigua.dump
 ```
 
 ## 5. Configuración
@@ -143,7 +117,7 @@ Cambia estas variables. El resto puede quedarse como en el ejemplo:
 
 | Variable | Valor |
 |---|---|
-| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@postgres:5432/esoliupo?schema=public&connection_limit=10`, con la contraseña del paso 3 |
+| `DATABASE_URL` | `postgresql://esoliupo:CONTRASEÑA@172.20.0.1:5432/esoliupo?schema=public&connection_limit=10`, con la contraseña del paso 3 |
 | `TRUST_PROXY` | `2` |
 | `JWT_SECRET` | Resultado de `openssl rand -hex 48`. Si ya había uno, consérvalo o se cerrarán todas las sesiones |
 | `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.org`, sin barra final |
@@ -190,7 +164,7 @@ El script:
 3. Apunta la versión en `APP_VERSION` del `.env` y arranca los contenedores. Las migraciones se aplican solas.
 4. Comprueba que la API responde con la versión nueva.
 
-Por defecto copia la base `esoliupo` del contenedor `postgres` con el usuario `postgres`. Si los tuyos se llaman de otra forma, añade `DB_CONTAINER`, `DB_ADMIN_USER` o `DB_NAME` al `.env`.
+La copia la hace `pg_dump` como usuario `postgres`, así que el script puede pedirte tu contraseña de `sudo`. Si la base o su administrador se llaman de otra forma, añade `DB_NAME` o `DB_ADMIN_USER` al `.env`. Si algún día PostgreSQL pasa a un contenedor, indica su nombre en `DB_CONTAINER`.
 
 Solo en una instalación **nueva**, crea el administrador (si ya existía, esto le cambiaría la contraseña):
 
@@ -207,7 +181,7 @@ docker compose -f docker-compose.prod.yml exec api node prisma/seed.js
 Si la versión nueva cambió la base de datos, restaura antes la copia que hizo el script al desplegarla:
 
 ```bash
-docker exec -i postgres pg_restore -U postgres -d esoliupo --clean --if-exists --no-owner --role=esoliupo < backups/antes-de-1.1.0-FECHA.dump
+sudo -u postgres pg_restore -d esoliupo --clean --if-exists --no-owner --role=esoliupo < backups/antes-de-1.1.0-FECHA.dump
 ```
 
 ## 7. Cloudflare y nginx del servidor
@@ -281,7 +255,7 @@ sudo install -d -m 700 /var/backups/esoliupo
 En `sudo crontab -e`, cada noche y conservando 14 días:
 
 ```cron
-30 3 * * * docker exec postgres pg_dump -U postgres -Fc esoliupo > /var/backups/esoliupo/bd-$(date +\%F).dump && find /var/backups/esoliupo -name 'bd-*.dump' -mtime +14 -delete
+30 3 * * * su postgres -c 'pg_dump -Fc esoliupo' > /var/backups/esoliupo/bd-$(date +\%F).dump && find /var/backups/esoliupo -name 'bd-*.dump' -mtime +14 -delete
 ```
 
 Las fotos están en el volumen de Docker terminado en `_uploads`; inclúyelo en tus copias.

@@ -10,7 +10,7 @@ services:
       PORT: 4000
     networks:
       - default
-      - database
+      - apps
     volumes:
       - uploads:/app/storage
     security_opt:
@@ -51,9 +51,9 @@ services:
       retries: 6
 
 networks:
-  database:
+  apps:
     external: true
-    name: ${DB_NETWORK:-esoliupo-db}
+    name: ${DB_NETWORK:-red_apps}
 
 volumes:
   uploads:
