@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { GOOGLE_CLIENT_ID } from '../config/site'
 import type { GoogleCredentialResponse } from '../types/google-identity'
 
 const SCRIPT_URL = 'https://accounts.google.com/gsi/client'
@@ -39,7 +40,7 @@ function GoogleLoginButton({
       await loadScript()
       if (!window.google || !containerRef.current) throw new Error('google')
       window.google.accounts.id.initialize({
-        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+        client_id: GOOGLE_CLIENT_ID,
         callback: (response: GoogleCredentialResponse) => callbackRef.current(response.credential),
       })
       window.google.accounts.id.renderButton(containerRef.current, {

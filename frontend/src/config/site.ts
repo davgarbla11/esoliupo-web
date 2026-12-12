@@ -2,6 +2,9 @@ const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'dev'
 
 export const VERSION_LABEL = APP_VERSION === 'dev' ? 'desarrollo' : `v${APP_VERSION}`
 
+export const GOOGLE_CLIENT_ID =
+  window.__ESOLIUPO_CONFIG__?.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+
 export const SITE_URL = 'https://esoliupo.org'
 
 export const LEGAL_UPDATED = '10 de diciembre de 2026'

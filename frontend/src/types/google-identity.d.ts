@@ -4,6 +4,7 @@ export type GoogleCredentialResponse = {
 
 declare global {
   interface Window {
+    __ESOLIUPO_CONFIG__?: { googleClientId?: string }
     google?: {
       accounts: {
         id: {
