@@ -147,8 +147,7 @@ Cambia estas variables. El resto puede quedarse como en el ejemplo:
 | `TRUST_PROXY` | `2` |
 | `JWT_SECRET` | Resultado de `openssl rand -hex 48`. Si ya había uno, consérvalo o se cerrarán todas las sesiones |
 | `CORS_ORIGIN` y `SITE_URL` | `https://esoliupo.org`, sin barra final |
-| `VITE_API_URL` | `/api` |
-| `GOOGLE_CLIENT_ID` y `VITE_GOOGLE_CLIENT_ID` | El mismo ID de cliente de Google en los dos |
+| `GOOGLE_CLIENT_ID` | El ID de cliente de Google. Lo usan la API y la web |
 | `GMAIL_OAUTH_*` | Los del correo. Vacíos, no se envía ninguno |
 | `SEED_ADMIN_PASSWORD` | Solo para una instalación nueva |
 
@@ -160,10 +159,11 @@ Si falta algo obligatorio, la API no arranca y dice qué es. En Google Cloud, a�
 
 ## 6. Publicar y arrancar una versión
 
-### Preparar GitHub, una sola vez
+### Acceso a las imágenes
 
-1. En el repositorio, ve a Settings → Secrets and variables → Actions → **Variables** y crea `VITE_GOOGLE_CLIENT_ID` con el ID de cliente de Google. No es secreto: acaba dentro de la web.
-2. Tras la primera release aparecerán los paquetes `esoliupo-api` y `esoliupo-web` en tu perfil, en «Packages». Si son privados, en el servidor inicia sesión con un token de GitHub con permiso `read:packages`:
+No hace falta configurar nada en GitHub: las imágenes no llevan datos de configuración, y la web lee el ID de Google del `.env` del servidor al arrancar.
+
+Tras la primera release aparecerán los paquetes `esoliupo-api` y `esoliupo-web` en tu perfil, en «Packages». Si son privados, en el servidor inicia sesión con un token de GitHub con permiso `read:packages`:
 
 ```bash
 docker login ghcr.io -u davgarbla11
