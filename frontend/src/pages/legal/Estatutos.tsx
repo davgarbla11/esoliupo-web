@@ -1009,4 +1009,4 @@ export const EstatutosESOLIUPO: React.FC = () => {
   );
 };
 
-export default EstatutosESOLIUPO;
+export default Estatutos;
