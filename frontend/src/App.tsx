@@ -121,6 +121,7 @@ function App() {
               <Route path="privacidad" element={<Privacy />} />
               <Route path="cookies" element={<Cookies />} />
               <Route path="terminos" element={<Terms />} />
+              <Route path="estatutos" element={<Estatutos />} />
             </Route>
 
             <Route
