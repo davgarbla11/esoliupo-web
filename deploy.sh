@@ -21,11 +21,13 @@ env_value() {
 
 PREVIOUS="$(env_value APP_VERSION)"
 DB_CONTAINER="$(env_value DB_CONTAINER)"
-DB_CONTAINER="${DB_CONTAINER:-postgres}"
 DB_ADMIN_USER="$(env_value DB_ADMIN_USER)"
 DB_ADMIN_USER="${DB_ADMIN_USER:-postgres}"
 DB_NAME="$(env_value DB_NAME)"
-DB_NAME="${DB_NAME:-esoliupo}"
+if [ -z "$DB_NAME" ]; then
+  DB_NAME="$(env_value DATABASE_URL | sed -n 's#^[a-z]*://[^/]*/\([^?]*\).*#\1#p')"
+fi
+[ -n "$DB_NAME" ] || fail "no se ha podido leer el nombre de la base de datos de DATABASE_URL. Indícalo en DB_NAME."
 BACKUP_DIR="$(env_value BACKUP_DIR)"
 BACKUP_DIR="${BACKUP_DIR:-backups}"
 
@@ -39,7 +41,13 @@ echo "==> Copia de seguridad de la base de datos"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 BACKUP="$BACKUP_DIR/antes-de-$VERSION-$(date +%Y%m%d-%H%M%S).dump"
-if ! docker exec "$DB_CONTAINER" pg_dump -U "$DB_ADMIN_USER" -Fc "$DB_NAME" > "$BACKUP"; then
+if [ -n "$DB_CONTAINER" ]; then
+  DUMP=(docker exec "$DB_CONTAINER" pg_dump -U "$DB_ADMIN_USER" -Fc "$DB_NAME")
+else
+  command -v pg_dump > /dev/null || fail "no se encuentra pg_dump. Instala el cliente de PostgreSQL o indica DB_CONTAINER en el .env."
+  DUMP=(sudo -u "$DB_ADMIN_USER" pg_dump -Fc "$DB_NAME")
+fi
+if ! (cd / && "${DUMP[@]}") > "$BACKUP"; then
   rm -f "$BACKUP"
   fail "no se ha podido copiar la base de datos. No se ha cambiado nada."
 fi

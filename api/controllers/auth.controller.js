@@ -9,7 +9,7 @@ import { clearSession, findSessionUser, REVOKE_SESSIONS, startSession } from '..
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SITE_URL = process.env.SITE_URL ?? 'https://esoliupo.org'
+const SITE_URL = process.env.SITE_URL ?? 'https://esoliupo.es'
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex')

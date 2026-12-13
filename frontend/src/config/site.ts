@@ -5,7 +5,7 @@ export const VERSION_LABEL = APP_VERSION === 'dev' ? 'desarrollo' : `v${APP_VERS
 export const GOOGLE_CLIENT_ID =
   window.__ESOLIUPO_CONFIG__?.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
 
-export const SITE_URL = 'https://esoliupo.org'
+export const SITE_URL = 'https://esoliupo.es'
 
 export const LEGAL_UPDATED = '10 de diciembre de 2026'
 

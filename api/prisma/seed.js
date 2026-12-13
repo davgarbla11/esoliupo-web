@@ -4,9 +4,12 @@ import prisma from '../lib/prisma.js'
 import { ROLES } from '../lib/rbac.js'
 import { REVOKE_SESSIONS } from '../lib/session.js'
 
-if (process.env.NODE_ENV === 'production' && !process.env.SEED_ADMIN_PASSWORD) {
-  console.error('SEED_ADMIN_PASSWORD es obligatorio en producción — no se usará una contraseña por defecto.')
-  process.exit(1)
+if (process.env.NODE_ENV === 'production') {
+  const seedPassword = process.env.SEED_ADMIN_PASSWORD ?? ''
+  if (seedPassword.length < 16 || seedPassword === 'admin12345') {
+    console.error('En producción, SEED_ADMIN_PASSWORD debe tener al menos 16 caracteres.')
+    process.exit(1)
+  }
 }
 
 const email = process.env.SEED_ADMIN_EMAIL ?? 'admin@esoliupo.org'
