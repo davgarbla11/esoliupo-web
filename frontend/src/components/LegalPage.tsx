@@ -7,6 +7,7 @@ const LINKS = [
   { to: '/privacidad', label: 'Privacidad' },
   { to: '/cookies', label: 'Cookies' },
   { to: '/terminos', label: 'Términos y condiciones' },
+  { to: '/estatutos', label: 'Estatutos' },
 ]
 
 export function LegalLinks({ className }: { className?: string }) {
