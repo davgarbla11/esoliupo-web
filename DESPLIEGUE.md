@@ -184,63 +184,77 @@ sudo -u postgres pg_restore -d db_web --clean --if-exists --no-owner --role=esol
 
 ## 7. Cloudflare y nginx del servidor
 
+La configuración de nginx está en `deploy/nginx/`:
+
+| Archivo | Destino | Para qué |
+|---|---|---|
+| `cloudflare-realip.conf` | `/etc/nginx/conf.d/` | Tomar la IP real del visitante de Cloudflare, solo si la conexión viene de Cloudflare |
+| `esoliupo-tls.conf` | `/etc/nginx/snippets/` | Cifrado y certificados, y exigir el certificado de cliente de Cloudflare |
+| `00-default.conf` | `/etc/nginx/sites-available/` | Rechazar cualquier dominio que no sea uno de los tuyos |
+| `esoliupo.es.conf` | `/etc/nginx/sites-available/` | La web: redirecciones, límites de peticiones y paso al contenedor |
+
+Qué consigue:
+
+- Solo acepta conexiones de Cloudflare: el cortafuegos filtra sus IP, y nginx exige el certificado de cliente de Cloudflare («Authenticated Origin Pulls»). Quien descubra la IP del servidor no puede saltarse Cloudflare.
+- Rechaza los dominios desconocidos sin enseñar ningún certificado, y `www` redirige a `esoliupo.es`.
+- Solo TLS 1.2 y 1.3, con cifrados modernos.
+- Límites por IP: 10 intentos de acceso por minuto (con margen de 20) y 30 peticiones por segundo al resto de la API. Al superarlos responde 429.
+- Rechaza métodos que la web no usa y rutas a archivos ocultos como `/.env` o `/.git`.
+- No acepta cabeceras de IP falsas: reemplaza `X-Forwarded-For` por la IP real.
+
+Los límites son por IP. En el campus, muchos estudiantes comparten la misma IP, así que son holgados a propósito.
+
 ### En Cloudflare
 
-1. Añade `esoliupo.es` y comprueba que se copian los registros de correo (MX y TXT). Después cambia los servidores DNS donde esté registrado el dominio.
-2. Crea dos registros A, `@` y `*`, con la IP del servidor y la nube naranja activada.
-3. En SSL/TLS elige **Full (strict)**. En «Origin Server» crea un certificado para `esoliupo.es` y `*.esoliupo.es` e instálalo en nginx.
+1. Comprueba que `esoliupo.es` está activo en Cloudflare y que existen dos registros A, `@` y `*`, con la IP del servidor y la nube naranja.
+2. En SSL/TLS → Origin Server, pulsa «Create Certificate» para `esoliupo.es` y `*.esoliupo.es`. Copia el certificado y la clave privada: la clave solo se muestra una vez.
+3. En SSL/TLS → Overview, elige **Full (strict)**.
 4. Activa «Always Use HTTPS». Deja desactivados Rocket Loader, la ofuscación de correos y Web Analytics, y no uses «Cache Everything».
+5. En SSL/TLS → Origin Server, activa «Authenticated Origin Pulls». Cloudflare empezará a presentar su certificado de cliente. Hazlo antes de configurar nginx, que lo exigirá.
 
-### En nginx
+### En el servidor
 
-La configuración del servidor se gestiona aparte. Para esta aplicación debe incluir lo siguiente.
+**1. Certificados.** Guarda el certificado y la clave de Cloudflare, y descarga su autoridad para los certificados de cliente:
 
-La IP real de los visitantes, una vez para todas las plataformas, en `/etc/nginx/conf.d/cloudflare.conf`. Sin esto, los límites contra abusos tratarían a muchos visitantes como uno solo. Compara la lista con la [oficial](https://www.cloudflare.com/ips/):
-
-```nginx
-set_real_ip_from 173.245.48.0/20;
-set_real_ip_from 103.21.244.0/22;
-set_real_ip_from 103.22.200.0/22;
-set_real_ip_from 103.31.4.0/22;
-set_real_ip_from 141.101.64.0/18;
-set_real_ip_from 108.162.192.0/18;
-set_real_ip_from 190.93.240.0/20;
-set_real_ip_from 188.114.96.0/20;
-set_real_ip_from 197.234.240.0/22;
-set_real_ip_from 198.41.128.0/17;
-set_real_ip_from 162.158.0.0/15;
-set_real_ip_from 104.16.0.0/13;
-set_real_ip_from 104.24.0.0/14;
-set_real_ip_from 172.64.0.0/13;
-set_real_ip_from 131.0.72.0/22;
-set_real_ip_from 2400:cb00::/32;
-set_real_ip_from 2606:4700::/32;
-set_real_ip_from 2803:f800::/32;
-set_real_ip_from 2405:b500::/32;
-set_real_ip_from 2405:8100::/32;
-set_real_ip_from 2a06:98c0::/29;
-set_real_ip_from 2c0f:f248::/32;
-real_ip_header CF-Connecting-IP;
+```bash
+sudo install -d -m 700 /etc/ssl/cloudflare
 ```
 
-Y estas líneas en el bloque de `esoliupo.es`:
-
-```nginx
-client_max_body_size 10m;
-
-location / {
-    proxy_pass http://127.0.0.1:8081;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
+```bash
+sudo nano /etc/ssl/cloudflare/esoliupo.es.pem
 ```
 
-No hace falta un bloque para `/api`: lo separa el nginx del contenedor. Redirige `www.esoliupo.es` a `esoliupo.es` y rechaza los subdominios que no existan, porque el `*` los acepta todos.
+```bash
+sudo nano /etc/ssl/cloudflare/esoliupo.es.key
+```
+
+```bash
+sudo curl -fsSo /etc/ssl/cloudflare/authenticated_origin_pull_ca.pem https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem
+```
+
+```bash
+sudo chmod 600 /etc/ssl/cloudflare/*
+```
+
+**2. Copia los archivos y quita el sitio de ejemplo de nginx**, que también quiere ser el sitio por defecto:
+
+```bash
+cd /opt/esoliupo-web/deploy/nginx && sudo cp cloudflare-realip.conf /etc/nginx/conf.d/ && sudo install -D -m 644 esoliupo-tls.conf /etc/nginx/snippets/esoliupo-tls.conf && sudo cp 00-default.conf esoliupo.es.conf /etc/nginx/sites-available/
+```
+
+```bash
+sudo rm -f /etc/nginx/sites-enabled/default && sudo ln -sf /etc/nginx/sites-available/00-default.conf /etc/nginx/sites-available/esoliupo.es.conf /etc/nginx/sites-enabled/
+```
+
+**3. Comprueba y aplica.** `http2 on` necesita nginx 1.25.1 o posterior (`nginx -v`):
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+**4. Comprueba la web** abriendo `https://esoliupo.es`. Si da un error 400, «Authenticated Origin Pulls» no está activado en Cloudflare.
+
+Las IP de Cloudflare cambian muy de vez en cuando. Revisa una vez al año que `cloudflare-realip.conf` y los conjuntos de tu cortafuegos coinciden con la [lista oficial](https://www.cloudflare.com/ips/).
 
 ## 8. Copias de seguridad
 

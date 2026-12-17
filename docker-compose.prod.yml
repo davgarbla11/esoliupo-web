@@ -8,6 +8,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      PRISMA_HIDE_UPDATE_MESSAGE: 'true'
     networks:
       - default
       - apps

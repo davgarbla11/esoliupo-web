@@ -54,20 +54,12 @@ fi
 chmod 600 "$BACKUP"
 echo "    $BACKUP"
 
-if grep -q '^APP_VERSION=' .env; then
-  sed "s/^APP_VERSION=.*/APP_VERSION=$VERSION/" .env > .env.tmp
-else
-  { cat .env; printf '\nAPP_VERSION=%s\n' "$VERSION"; } > .env.tmp
-fi
-cat .env.tmp > .env
-rm -f .env.tmp
-
 echo "==> Arrancando la versión $VERSION"
 if ! "${COMPOSE[@]}" up -d --wait --remove-orphans; then
   "${COMPOSE[@]}" logs --tail 50 api >&2 || true
   echo >&2
   echo "La versión $VERSION no ha arrancado bien." >&2
-  if [ -n "$PREVIOUS" ]; then
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
     echo "Para volver a la anterior: ./deploy.sh $PREVIOUS" >&2
     echo "Si la nueva cambió la base de datos, restaura antes la copia $BACKUP." >&2
   fi
@@ -80,6 +72,18 @@ case "$RUNNING" in
   *) fail "la API responde, pero no con la versión $VERSION: $RUNNING" ;;
 esac
 
+if grep -q '^APP_VERSION=' .env; then
+  sed "s/^APP_VERSION=.*/APP_VERSION=$VERSION/" .env > .env.tmp
+else
+  { cat .env; printf '\nAPP_VERSION=%s\n' "$VERSION"; } > .env.tmp
+fi
+cat .env.tmp > .env
+rm -f .env.tmp
+
 docker image prune -f > /dev/null
 
-echo "==> Versión $VERSION desplegada${PREVIOUS:+ (antes: $PREVIOUS)}"
+if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ]; then
+  echo "==> Versión $VERSION desplegada (antes: $PREVIOUS)"
+else
+  echo "==> Versión $VERSION desplegada"
+fi
